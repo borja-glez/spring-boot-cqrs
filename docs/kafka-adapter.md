@@ -251,7 +251,7 @@ Each enabled bus has its own `ConcurrentMessageListenerContainer`:
 | Consumer | Handles | Behavior |
 |---|---|---|
 | `KafkaCommandConsumer` | Commands | Skips records whose name and payload type are both unknown locally, or that have no local handler (they belong to another service). Replies in `REPLY` and `WAIT` mode, including failures. |
-| `KafkaEventConsumer` | Events | Skips records whose name and payload type are both unknown locally; otherwise dispatches to every local event handler. |
+| `KafkaEventConsumer` | Events | Skips records whose name and payload type are both unknown locally. For a known event, invokes only handlers that accept remote events. Handlers marked `remote = false` on the class or method still receive events through the local bus. |
 | `KafkaQueryConsumer` | Queries | Skips records whose name and payload type are both unknown locally, or that have no local handler. Always replies, including failures. |
 
 Before invoking the handler every consumer rehydrates the `MessageContext` from the context headers and runs the `BusMiddleware` beans that declare `DispatchPhase.INBOUND` (by default, every middleware). See [Middleware on remote buses](middleware.md#middleware-on-remote-buses).

@@ -18,13 +18,19 @@ import org.apache.kafka.common.header.internals.RecordHeader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.borjaglez.cqrs.command.registry.CommandHandlerRegistry;
 import com.borjaglez.cqrs.context.MessageContext;
+import com.borjaglez.cqrs.discovery.BeanPostProcessorHandlerDiscoverer;
+import com.borjaglez.cqrs.event.annotation.EventHandler;
+import com.borjaglez.cqrs.event.annotation.HandleEvent;
 import com.borjaglez.cqrs.event.registry.EventHandlerRegistry;
 import com.borjaglez.cqrs.kafka.fixtures.RecordingMiddleware;
 import com.borjaglez.cqrs.kafka.fixtures.TestEvent;
 import com.borjaglez.cqrs.kafka.infrastructure.KafkaMessageHeaders;
 import com.borjaglez.cqrs.middleware.BusMiddleware;
 import com.borjaglez.cqrs.middleware.DispatchPhase;
+import com.borjaglez.cqrs.naming.DefaultMessageNamingStrategy;
+import com.borjaglez.cqrs.query.registry.QueryHandlerRegistry;
 import com.borjaglez.cqrs.serialization.MessageSerializer;
 
 class KafkaEventConsumerTest {
@@ -63,7 +69,46 @@ class KafkaEventConsumerTest {
 
     consumer.consume(record);
 
-    verify(registry).handle(event);
+    verify(registry).handleRemote(event);
+  }
+
+  @Test
+  void dispatchesConsumedEventsOnlyToRemoteHandlers() {
+    EventHandlerRegistry handlers = new EventHandlerRegistry();
+    TestProjector projector = new TestProjector();
+    new BeanPostProcessorHandlerDiscoverer(
+            new CommandHandlerRegistry(),
+            handlers,
+            new QueryHandlerRegistry(),
+            new DefaultMessageNamingStrategy("test"))
+        .discover(projector, "projector");
+    TestEvent event = new TestEvent("value");
+    ConsumerRecord<String, byte[]> record = recordFor();
+    when(serializer.deserialize(record.value(), TestEvent.class)).thenReturn(event);
+
+    new KafkaEventConsumer(handlers, List.of(), serializer).consume(record);
+
+    assertThat(projector.remote).containsExactly(event);
+    assertThat(projector.local).isEmpty();
+
+    handlers.handle(event);
+    assertThat(projector.local).containsExactly(event);
+  }
+
+  @EventHandler
+  static class TestProjector {
+    final List<TestEvent> local = new ArrayList<>();
+    final List<TestEvent> remote = new ArrayList<>();
+
+    @HandleEvent(remote = false)
+    public void onLocal(TestEvent event) {
+      local.add(event);
+    }
+
+    @HandleEvent
+    public void onRemote(TestEvent event) {
+      remote.add(event);
+    }
   }
 
   @Test
@@ -71,7 +116,7 @@ class KafkaEventConsumerTest {
     TestEvent event = new TestEvent("value");
     ConsumerRecord<String, byte[]> record = recordFor();
     when(serializer.deserialize(record.value(), TestEvent.class)).thenReturn(event);
-    org.mockito.Mockito.doThrow(new RuntimeException("boom")).when(registry).handle(event);
+    org.mockito.Mockito.doThrow(new RuntimeException("boom")).when(registry).handleRemote(event);
 
     assertThatThrownBy(() -> consumer.consume(record)).hasMessage("boom");
   }
@@ -161,7 +206,7 @@ class KafkaEventConsumerTest {
     inbound.consume(record);
 
     assertThat(calls).containsExactly("inbound");
-    verify(registry).handle(event);
+    verify(registry).handleRemote(event);
   }
 
   private static List<BusMiddleware> phased(List<String> calls) {
@@ -182,7 +227,7 @@ class KafkaEventConsumerTest {
 
     consumer.consume(record);
 
-    verify(registry).handle(event);
+    verify(registry).handleRemote(event);
   }
 
   @Test
@@ -194,7 +239,7 @@ class KafkaEventConsumerTest {
 
     consumer.consume(record);
 
-    verify(registry).handle(event);
+    verify(registry).handleRemote(event);
   }
 
   @Test
@@ -207,7 +252,7 @@ class KafkaEventConsumerTest {
 
     consumer.consume(record);
 
-    verify(registry).handle(event);
+    verify(registry).handleRemote(event);
   }
 
   private ConsumerRecord<String, byte[]> record(String payloadType, String messageName) {
