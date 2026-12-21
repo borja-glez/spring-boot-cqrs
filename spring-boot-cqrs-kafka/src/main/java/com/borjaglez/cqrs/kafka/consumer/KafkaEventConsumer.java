@@ -50,7 +50,7 @@ public class KafkaEventConsumer extends AbstractKafkaConsumer {
           new DefaultMiddlewareChain(
               middlewares,
               message -> {
-                registry.handle((Event) message);
+                registry.handleRemote((Event) message);
                 return null;
               });
       chain.proceed(event);
