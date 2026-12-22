@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import com.borjaglez.cqrs.fixtures.scan.ScannedHandlersConfiguration;
@@ -39,6 +40,50 @@ class EnableCqrsHandlersTest {
         new AnnotationConfigApplicationContext(BasePackageClassesConfiguration.class)) {
       assertThat(context.getBeansOfType(ScannedEventHandler.class)).hasSize(1);
       assertThat(context.getBeansOfType(ScannedCommandHandler.class)).isEmpty();
+    }
+  }
+
+  @Test
+  void skipsHandlersDeclaredByALaterConfiguration() {
+    try (AnnotationConfigApplicationContext context =
+        new AnnotationConfigApplicationContext(
+            ScannedHandlersConfiguration.class, ExplicitHandlers.class)) {
+      assertThat(context.getBeansOfType(ScannedCommandHandler.class))
+          .containsOnlyKeys("explicitCommandHandler");
+      assertThat(context.getBeansOfType(ScannedQueryHandler.class))
+          .containsOnlyKeys("explicitQueryHandler");
+      assertThat(context.getBeansOfType(ScannedEventHandler.class))
+          .containsOnlyKeys("explicitEventHandler");
+    }
+  }
+
+  @Test
+  void scansThePackagesOfEachEnablingConfiguration() {
+    try (AnnotationConfigApplicationContext context =
+        new AnnotationConfigApplicationContext(
+            BasePackagesConfiguration.class, BasePackageClassesConfiguration.class)) {
+      assertThat(context.getBeansOfType(ScannedCommandHandler.class)).hasSize(1);
+      assertThat(context.getBeansOfType(ScannedQueryHandler.class)).hasSize(1);
+      assertThat(context.getBeansOfType(ScannedEventHandler.class)).hasSize(1);
+    }
+  }
+
+  @Configuration(proxyBeanMethods = false)
+  static class ExplicitHandlers {
+
+    @Bean
+    ScannedCommandHandler explicitCommandHandler() {
+      return new ScannedCommandHandler();
+    }
+
+    @Bean
+    ScannedQueryHandler explicitQueryHandler() {
+      return new ScannedQueryHandler();
+    }
+
+    @Bean
+    ScannedEventHandler explicitEventHandler() {
+      return new ScannedEventHandler();
     }
   }
 

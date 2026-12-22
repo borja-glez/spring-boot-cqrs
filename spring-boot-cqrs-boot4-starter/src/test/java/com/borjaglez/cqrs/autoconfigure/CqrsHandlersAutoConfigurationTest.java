@@ -15,7 +15,6 @@ import org.springframework.aot.generate.InMemoryGeneratedFiles;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
-import org.springframework.beans.factory.support.AbstractBeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -35,6 +34,7 @@ import org.springframework.javapoet.ClassName;
 
 import com.borjaglez.cqrs.command.CommandBus;
 import com.borjaglez.cqrs.command.registry.CommandHandlerRegistry;
+import com.borjaglez.cqrs.discovery.DeferredHandlerScan;
 import com.borjaglez.cqrs.fixtures.scan.ScannedCommand;
 import com.borjaglez.cqrs.fixtures.scan.application.ImplicitComponentScanConfiguration;
 import com.borjaglez.cqrs.fixtures.scan.application.ScannedCommandHandler;
@@ -158,13 +158,8 @@ class CqrsHandlersAutoConfigurationTest {
             })
         .run(
             context -> {
-              // Explicitly not lazy, whatever lazy initialization leaves out.
-              AbstractBeanDefinition scannedHandlers =
-                  (AbstractBeanDefinition)
-                      context
-                          .getBeanFactory()
-                          .getBeanDefinition(CqrsHandlersRegistrar.ScannedHandlers.class.getName());
-              assertThat(scannedHandlers.getLazyInit()).isFalse();
+              assertThat(context.getBeanFactory().containsSingleton("scannedCommandHandler"))
+                  .isTrue();
               assertThat(context.getBean(CommandHandlerRegistry.class).getRegisteredCommands())
                   .containsExactly(ScannedCommand.class);
               String result =
@@ -335,10 +330,12 @@ class CqrsHandlersAutoConfigurationTest {
         code.append(new String(source.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
       }
       // The generated code registers the scanned handlers in their place; it does not scan again.
+      String[] scans = context.getBeanFactory().getBeanNamesForType(DeferredHandlerScan.class);
+      assertThat(scans).hasSize(1);
       assertThat(code)
           .contains(ScannedCommandHandler.class.getSimpleName())
           .contains("setDependsOn(\"scannedCommandHandler\")")
-          .doesNotContain(CqrsHandlersRegistrar.HandlerScan.class.getSimpleName());
+          .doesNotContain(scans);
     }
   }
 

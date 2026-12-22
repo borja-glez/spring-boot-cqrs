@@ -45,6 +45,7 @@ class EnableCqrsHandlersRegistrar
     if (packages.isEmpty()) {
       packages.add(ClassUtils.getPackageName(importingClassMetadata.getClassName()));
     }
-    new HandlerTypeScanner(environment, resourceLoader).register(registry, packages);
+    HandlerTypeScanner scanner = new HandlerTypeScanner(environment, resourceLoader);
+    DeferredHandlerScan.register(registry, definitions -> scanner.register(definitions, packages));
   }
 }
