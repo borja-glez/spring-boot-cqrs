@@ -347,7 +347,7 @@ class HandlerConfiguration {
 }
 ```
 
-Without Spring Boot, annotate a configuration class with `@EnableCqrsHandlers`. It registers the handlers of `basePackages`, of the packages of `basePackageClasses` or, without either, of the package of the annotated class, with the same rules except the `TypeExcludeFilter`s, which belong to Spring Boot; `HandlerTypeScanner` does the scanning for both.
+Without Spring Boot, annotate a configuration class with `@EnableCqrsHandlers`. It registers the handlers of `basePackages`, of the packages of `basePackageClasses` or, without either, of the package of the annotated class, with the same rules except the `TypeExcludeFilter`s, which belong to Spring Boot; both use `HandlerTypeScanner`. The scan waits until Spring has processed all configuration classes. A `@Bean` method that returns the handler class therefore takes precedence even in a later configuration.
 
 ```java
 @Configuration
