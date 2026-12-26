@@ -16,8 +16,9 @@ import io.micrometer.core.instrument.binder.MeterBinder;
  * Micrometer meters of the outbox: {@code cqrs.outbox.pending}, {@code cqrs.outbox.set.aside},
  * {@code cqrs.outbox.oldest.pending.age} (seconds, 0 without pending rows), {@code
  * cqrs.outbox.published} and {@code cqrs.outbox.publish.failures}. The gauges share one {@link
- * OutboxStore#stats()} read per scrape: a read is reused for {@value #CACHE_MILLIS} ms. Outcomes
- * reported before the meters are bound are not counted.
+ * OutboxStore#stats()} read for {@value #CACHE_MILLIS} ms. If the read fails, the gauges report
+ * {@code NaN} for the same interval starting when the read failed. Outcomes reported before the
+ * meters are bound are not counted.
  */
 public class OutboxMetrics implements MeterBinder, OutboxRelayListener {
 
@@ -82,10 +83,18 @@ public class OutboxMetrics implements MeterBinder, OutboxRelayListener {
   private synchronized OutboxStats stats() {
     long now = clock.millis();
     if (snapshot == null || Math.abs(now - snapshot.readAt()) >= CACHE_MILLIS) {
-      snapshot = new Snapshot(store.stats(), now);
+      try {
+        snapshot = new Snapshot(store.stats(), now, null);
+      } catch (RuntimeException failure) {
+        // A connection timeout can take longer than the cache interval.
+        snapshot = new Snapshot(null, clock.millis(), failure);
+      }
+    }
+    if (snapshot.failure() != null) {
+      throw snapshot.failure();
     }
     return snapshot.stats();
   }
 
-  private record Snapshot(OutboxStats stats, long readAt) {}
+  private record Snapshot(OutboxStats stats, long readAt, RuntimeException failure) {}
 }
