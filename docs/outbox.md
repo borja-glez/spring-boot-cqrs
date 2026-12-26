@@ -203,7 +203,11 @@ With Micrometer on the classpath the outbox exposes these meters (turn them off 
 | `cqrs.outbox.published` | Counter | Rows published by this instance |
 | `cqrs.outbox.publish.failures` | Counter | Failed attempts of the target bus to publish a row |
 
-The gauges read the table with a single query over the unpublished rows only, reused for one second, so a scrape costs one read. On PostgreSQL that query is served by the `cqrs_outbox_unpublished` partial index (rows set aside are not in `cqrs_outbox_pending`); if you created the schema yourself before this index existed, add it with the DDL shown in the Schema section. H2 needs nothing extra: its `(published_at, failed_at, id)` index already covers the filter.
+The three gauges share one query over the unpublished rows and reuse the result for one second.
+If the query fails, all three gauges report `NaN` for one second after the failure. The next
+read after that interval retries the query. The first read can still block on a database timeout.
+
+On PostgreSQL that query is served by the `cqrs_outbox_unpublished` partial index (rows set aside are not in `cqrs_outbox_pending`); if you created the schema yourself before this index existed, add it with the DDL shown in the Schema section. H2 needs nothing extra: its `(published_at, failed_at, id)` index already covers the filter.
 They describe the whole table, shared by every instance; the counters only count what this
 instance relayed, and only after the batch committed. A growing `pending` or `oldest.pending.age`
 means the relay is not keeping up or the broker is down; `set.aside` above zero needs a look at

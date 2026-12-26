@@ -111,6 +111,49 @@ class OutboxMetricsTest {
   }
 
   @Test
+  void gaugesShareASlowFailureUntilTheCacheExpires() {
+    when(store.stats())
+        .thenAnswer(
+            invocation -> {
+              clock.advance(Duration.ofSeconds(3));
+              throw new IllegalStateException("store unavailable");
+            })
+        .thenReturn(new OutboxStats(7, 2, NOW.minusSeconds(30)));
+    metrics.bindTo(registry);
+
+    assertThat(gauge("cqrs.outbox.pending")).isNaN();
+    assertThat(gauge("cqrs.outbox.set.aside")).isNaN();
+    clock.advance(Duration.ofMillis(OutboxMetrics.CACHE_MILLIS - 1));
+    assertThat(gauge("cqrs.outbox.oldest.pending.age")).isNaN();
+    verify(store, times(1)).stats();
+
+    clock.advance(Duration.ofMillis(1));
+    assertThat(gauge("cqrs.outbox.pending")).isEqualTo(7);
+    assertThat(gauge("cqrs.outbox.set.aside")).isEqualTo(2);
+    assertThat(gauge("cqrs.outbox.oldest.pending.age")).isEqualTo(34);
+    verify(store, times(2)).stats();
+  }
+
+  @Test
+  void failedRefreshReplacesOldStatsAndLimitsRetriesDuringAnOutage() {
+    when(store.stats())
+        .thenReturn(new OutboxStats(3, 1, NOW))
+        .thenThrow(new IllegalStateException("store unavailable"));
+    metrics.bindTo(registry);
+
+    assertThat(gauge("cqrs.outbox.pending")).isEqualTo(3);
+    clock.advance(Duration.ofMillis(OutboxMetrics.CACHE_MILLIS));
+    assertThat(gauge("cqrs.outbox.oldest.pending.age")).isNaN();
+    assertThat(gauge("cqrs.outbox.pending")).isNaN();
+    verify(store, times(2)).stats();
+
+    clock.advance(Duration.ofMillis(OutboxMetrics.CACHE_MILLIS));
+    assertThat(gauge("cqrs.outbox.set.aside")).isNaN();
+    assertThat(gauge("cqrs.outbox.pending")).isNaN();
+    verify(store, times(3)).stats();
+  }
+
+  @Test
   void countersFollowTheListener() {
     metrics.bindTo(registry);
 
